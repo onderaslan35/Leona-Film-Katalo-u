@@ -12,9 +12,12 @@ export default function CatalogUI({ items }: { items: any[] }) {
   
   const [showFiles, setShowFiles] = useState(false);
 
-  const filteredItems = items.filter((item) => item.type === activeTab);
+  // 1. HAYATİ GÜNCELLEME: Sadece dosyası olan içerikleri vitrine çıkarıyoruz!
+  const filteredItems = items.filter(
+    (item) => item.type === activeTab && item.files && item.files.length > 0
+  );
 
-  // 1. ADIM: Filme/Diziye tıklandığında ana detayları çek
+  // Filme/Diziye tıklandığında ana detayları çek
   useEffect(() => {
     if (selectedItem?.tmdbId) {
       setDetails(null);
@@ -23,7 +26,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
       setSelectedEpisode(null);
       setShowFiles(false);
       
-      // DİKKAT: 'aggregate_credits' ekledik! Artık Dark gibi dizilerde tek 1 kişi değil tüm kadro gelecek!
       const url = `https://api.themoviedb.org/3/${selectedItem.type}/${selectedItem.tmdbId}?api_key=${process.env.NEXT_PUBLIC_TMDB_API_KEY}&language=tr-TR&append_to_response=credits,aggregate_credits`;
       
       fetch(url)
@@ -32,7 +34,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
           setDetails(data);
           
           if (selectedItem.type === 'tv') {
-            // TMDB'deki tüm sezonlar YERİNE, SADECE BİZİM DOSYAMIZDA OLAN SEZONLARI listeliyoruz
             const seasonsInFiles = new Set<number>();
             selectedItem.files.forEach((f: any) => {
               const sMatch = f.name.match(/S(\d{1,2})/i) || f.name.match(/Season\s*(\d+)/i);
@@ -55,7 +56,7 @@ export default function CatalogUI({ items }: { items: any[] }) {
 
   // DOSYALARI GRUPLAMA (SADECE VAR OLANLARI GÖSTERMEK İÇİN)
   const groupedFiles: Record<string, any[]> = {};
-  if (selectedItem) {
+  if (selectedItem && selectedItem.files) {
     selectedItem.files.forEach((f: any) => {
       let s = null;
       let e = null;
@@ -81,13 +82,12 @@ export default function CatalogUI({ items }: { items: any[] }) {
     });
   }
 
-  // Sahip olduğumuz sezonları numaraya göre sıralıyoruz
   const availableSeasons = Object.keys(groupedFiles)
     .filter(k => k !== 'other')
     .map(Number)
     .sort((a, b) => a - b);
 
-  // 2. ADIM: Seçili Sezon değiştiğinde sadece o sezonun verisini çek ve ilk bölümü aç
+  // Seçili Sezon değiştiğinde veriyi çek
   useEffect(() => {
     if (selectedItem?.type === 'tv' && selectedSeason !== null) {
       if (!episodesData[selectedSeason]) {
@@ -98,7 +98,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
           .then((data) => {
             setEpisodesData((prev: any) => ({ ...prev, [selectedSeason]: data }));
             
-            // TMDB'deki 1. bölümü değil, KLASÖRÜNDEKİ en düşük numaralı bölümü otomatik aç
             if (groupedFiles[selectedSeason] && groupedFiles[selectedSeason].length > 0) {
               const minEpNum = Math.min(...groupedFiles[selectedSeason].map(x => x.episode));
               const matchedEp = data.episodes?.find((ep:any) => ep.episode_number === minEpNum);
@@ -106,7 +105,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
               if (matchedEp) {
                 setSelectedEpisode(matchedEp);
               } else {
-                // Eğer TMDB o bölümü bulamazsa bile bizim dosyamız sağ ekranda kalsın
                 const fallbackFile = groupedFiles[selectedSeason].find(x => x.episode === minEpNum);
                 setSelectedEpisode({ _fallback: true, episode_number: minEpNum, file: fallbackFile?.file });
               }
@@ -114,7 +112,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
           })
           .catch((err) => console.error("Bölüm bilgileri çekilemedi", err));
       } else {
-        // Zaten yüklüyse, listemizdeki en küçük numaralı bölümü bul ve aç
         if (groupedFiles[selectedSeason] && groupedFiles[selectedSeason].length > 0) {
           const minEpNum = Math.min(...groupedFiles[selectedSeason].map(x => x.episode));
           const data = episodesData[selectedSeason];
@@ -125,7 +122,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
     }
   }, [selectedSeason, selectedItem, episodesData]);
 
-  // TV dizilerinde aggregate_credits (geniş kadro), filmlerde normal cast
   const castList = details?.aggregate_credits?.cast || details?.credits?.cast || [];
 
   return (
@@ -202,7 +198,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
 
             <div className="flex flex-col md:flex-row h-full overflow-y-auto">
               
-              {/* SOL PANEL: Büyük Afiş ve Orijinal Dosyalar */}
               <div className="w-full md:w-1/3 lg:w-1/4 p-6 bg-gray-900/50 flex flex-col gap-6">
                 <div className="w-full aspect-[2/3] rounded-xl overflow-hidden shadow-lg border border-gray-800">
                   {selectedItem.poster_path ? (
@@ -212,7 +207,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
                   )}
                 </div>
 
-                {/* ORİJİNAL DOSYALAR AKORDEONU */}
                 <div className="bg-gray-800 rounded-xl overflow-hidden border border-gray-700">
                   <button 
                     onClick={() => setShowFiles(!showFiles)}
@@ -237,7 +231,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
                 </div>
               </div>
 
-              {/* SAĞ PANEL: Genel Bilgiler, Oyuncular ve Bölüm Tarayıcısı */}
               <div className="w-full md:w-2/3 lg:w-3/4 p-6 md:p-8 flex flex-col">
                 <h2 className="text-4xl md:text-5xl font-extrabold mb-3 text-white">{selectedItem.title}</h2>
                 <div className="flex items-center space-x-4 text-sm mb-8 font-medium">
@@ -254,7 +247,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
                   {details?.overview || selectedItem.overview}
                 </p>
 
-                {/* ANA OYUNCULAR (Tüm Ekip) */}
                 <div className="mb-10">
                   <h3 className="text-xl font-bold mb-4 text-red-500">Oyuncular Kadrosu</h3>
                   {!details ? (
@@ -262,7 +254,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
                   ) : (
                     <div className="flex overflow-x-auto space-x-4 pb-4 scrollbar-thin scrollbar-thumb-gray-700">
                       {castList.slice(0, 15).map((actor: any) => {
-                        // TV dizilerinde rol bilgisi roles array'i içinde gelir
                         const characterName = actor.character || (actor.roles && actor.roles.length > 0 ? actor.roles[0].character : '');
                         
                         return (
@@ -281,12 +272,10 @@ export default function CatalogUI({ items }: { items: any[] }) {
                   )}
                 </div>
 
-                {/* PLEX TARZI BÖLÜM TARAYICISI (Sadece Diziler İçin ve Sadece Var Olan Dosyalar) */}
                 {selectedItem.type === 'tv' && availableSeasons.length > 0 && (
                   <div className="flex-1 flex flex-col min-h-[500px] border-t border-gray-800 pt-8 mt-auto">
                     <h3 className="text-2xl font-bold mb-6 text-white">Bölüm Rehberi</h3>
                     
-                    {/* SEZON SEKMELERİ (Sadece bizde dosyası olan sezonlar görünür) */}
                     <div className="flex space-x-3 overflow-x-auto mb-6 scrollbar-thin pb-2">
                       {availableSeasons.map((sNum: number) => (
                         <button
@@ -299,15 +288,13 @@ export default function CatalogUI({ items }: { items: any[] }) {
                       ))}
                     </div>
 
-                    {/* 2 PANELLİ BÖLÜM GÖRÜNÜMÜ */}
                     {selectedSeason !== null && groupedFiles[selectedSeason] && (
                       <div className="flex flex-col md:flex-row gap-6 bg-black/40 rounded-2xl border border-gray-800 overflow-hidden flex-1">
                         
-                        {/* SOL: Bölüm Listesi (Sadece bizdeki bölümler listelenir) */}
+                        {/* 2. HAYATİ GÜNCELLEME: Sadece dosyası olan bölümler (groupedFiles) listeleniyor */}
                         <div className="w-full md:w-1/3 lg:w-1/4 bg-gray-900/80 overflow-y-auto max-h-[600px] scrollbar-thin scrollbar-thumb-gray-700">
                           {groupedFiles[selectedSeason].sort((a, b) => a.episode - b.episode).map((item: any, idx: number) => {
                             
-                            // TMDB'deki bölüm bilgisini eşleştir
                             const epData = episodesData[selectedSeason]?.episodes?.find((e: any) => e.episode_number === item.episode);
                             const epNum = item.episode || '?';
                             const epName = epData?.name || `Bölüm ${epNum}`;
@@ -327,12 +314,10 @@ export default function CatalogUI({ items }: { items: any[] }) {
                           })}
                         </div>
 
-                        {/* SAĞ: Seçili Bölümün Detayları */}
                         <div className="w-full md:w-2/3 lg:w-3/4 p-6 overflow-y-auto max-h-[600px] scrollbar-thin">
                           {selectedEpisode ? (
                             <div>
                               {selectedEpisode._fallback ? (
-                                // TMDB'de bölüm bulunamazsa bizim dosya bilgisini göster
                                 <div className="flex flex-col items-center justify-center h-64 text-center">
                                   <h4 className="text-3xl font-bold text-white mb-3">{selectedEpisode.episode_number}. Bölüm</h4>
                                   <p className="text-gray-400 mb-6">TMDB veritabanında bu bölüme ait özel bir bilgi bulunamadı.</p>
@@ -341,7 +326,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
                                   </div>
                                 </div>
                               ) : (
-                                // TMDB'de bölüm bulunursa tam detayları göster
                                 <div>
                                   <div className="w-full h-48 md:h-72 bg-gray-800 rounded-xl mb-6 overflow-hidden relative border border-gray-700">
                                     {selectedEpisode.still_path ? (
@@ -368,7 +352,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
                                     {selectedEpisode.overview || 'Bu bölüm için özet bulunmamaktadır.'}
                                   </p>
                                   
-                                  {/* BÖLÜM OYUNCULARI (Konuklar) */}
                                   <div className="mt-8 border-t border-gray-800 pt-6">
                                     <h5 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-4">Bu Bölümdeki Konuklar</h5>
                                     {selectedEpisode.guest_stars && selectedEpisode.guest_stars.length > 0 ? (
