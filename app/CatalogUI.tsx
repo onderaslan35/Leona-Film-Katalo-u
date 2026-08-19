@@ -1,12 +1,12 @@
 'use client';
 import { useState, useEffect } from 'react';
 
-// İsimleri temizleyen ufak sihirbazımız (noktaları ve mp4'leri siler)
+// İsimleri temizleyen ufak sihirbazımız
 const cleanTitle = (rawTitle: string) => {
   if (!rawTitle) return '';
   return rawTitle
-    .replace(/\.(mp4|mkv|avi)$/i, '') // Uzantıları sil
-    .replace(/\./g, ' ') // Noktaları boşluk yap
+    .replace(/\.(mp4|mkv|avi)$/i, '')
+    .replace(/\./g, ' ')
     .trim();
 };
 
@@ -14,7 +14,7 @@ export default function CatalogUI({ items }: { items: any[] }) {
   const [activeTab, setActiveTab] = useState<'tv' | 'movie'>('tv');
   const [selectedItem, setSelectedItem] = useState<any | null>(null);
   
-  // YENİ ÖZELLİK: Afişi olmayanları gizleme butonu durumu
+  // Afişi olmayanları gizleme butonu (Başlangıçta KAPALI gelsin ki ekran boş kalmasın)
   const [hideMissing, setHideMissing] = useState(false);
   
   const [details, setDetails] = useState<any | null>(null);
@@ -23,11 +23,10 @@ export default function CatalogUI({ items }: { items: any[] }) {
   const [selectedEpisode, setSelectedEpisode] = useState<any | null>(null);
   const [showFiles, setShowFiles] = useState(false);
 
-  // FİLTRELEME MANTIĞI (Artık afişi olmayanları da gizleyebiliyoruz)
+  // GÜVENLİ FİLTRELEME: Sadece sekmeyi ayırır, butona basarsan afişsizleri gizler
   const filteredItems = items.filter((item) => {
     if (item.type !== activeTab) return false;
-    if (!item.files || item.files.length === 0) return false;
-    // Eğer gizle butonu açıksa ve afiş yoksa, o filmi/diziyi gösterme
+    // Buton aktifse ve afiş yoksa gizle
     if (hideMissing && !item.poster_path) return false;
     return true;
   });
@@ -49,10 +48,12 @@ export default function CatalogUI({ items }: { items: any[] }) {
           
           if (selectedItem.type === 'tv') {
             const seasonsInFiles = new Set<number>();
-            selectedItem.files.forEach((f: any) => {
-              const sMatch = f.name.match(/S(\d{1,2})/i) || f.name.match(/Season\s*(\d+)/i);
-              if (sMatch) seasonsInFiles.add(parseInt(sMatch[1]));
-            });
+            if (selectedItem.files) {
+              selectedItem.files.forEach((f: any) => {
+                const sMatch = f.name.match(/S(\d{1,2})/i) || f.name.match(/Season\s*(\d+)/i);
+                if (sMatch) seasonsInFiles.add(parseInt(sMatch[1]));
+              });
+            }
             
             const sortedSeasons = Array.from(seasonsInFiles).sort((a, b) => a - b);
             if (sortedSeasons.length > 0) {
@@ -143,7 +144,7 @@ export default function CatalogUI({ items }: { items: any[] }) {
           <h1 className="text-4xl font-bold text-red-600 tracking-wider">LEONA</h1>
           
           <div className="flex flex-col sm:flex-row gap-4 items-center">
-            {/* YENİ TASARIM: Afişi Olmayanları Gizle Butonu */}
+            {/* Buton: Kullanıcı kendi inisiyatifiyle açıp kapatsın */}
             <button 
               onClick={() => setHideMissing(!hideMissing)}
               className={`px-4 py-2 text-sm rounded-md font-medium border transition-all duration-300 flex items-center gap-2 ${
@@ -182,7 +183,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 md:gap-8">
             {filteredItems.map((item) => {
-              // İsmi görsel olarak temizliyoruz
               const displayTitle = item.poster_path ? item.title : cleanTitle(item.title);
               
               return (
@@ -191,7 +191,7 @@ export default function CatalogUI({ items }: { items: any[] }) {
                   onClick={() => setSelectedItem(item)} 
                   className="bg-gray-800 rounded-xl overflow-hidden shadow-2xl hover:scale-105 transition-transform duration-300 flex flex-col cursor-pointer relative group ring-1 ring-gray-700/50 hover:ring-red-500/50"
                 >
-                  {item.files.length > 1 && (
+                  {item.files && item.files.length > 1 && (
                     <div className="absolute top-3 right-3 bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-md z-10 shadow-lg">
                       {item.files.length} Bölüm
                     </div>
@@ -257,12 +257,12 @@ export default function CatalogUI({ items }: { items: any[] }) {
                   >
                     <div>
                       <span className="text-gray-200 font-bold block">Sistem Dosyaları</span>
-                      <span className="text-xs text-red-400 font-mono mt-1 block">{selectedItem.files.length} dosya eşleşti</span>
+                      <span className="text-xs text-red-400 font-mono mt-1 block">{selectedItem.files?.length || 0} dosya eşleşti</span>
                     </div>
                     <span className="text-xl text-gray-500">{showFiles ? '▲' : '▼'}</span>
                   </button>
                   
-                  {showFiles && (
+                  {showFiles && selectedItem.files && (
                     <div className="p-4 bg-black/60 border-t border-gray-700 max-h-48 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-600">
                       {selectedItem.files.map((f: any, idx: number) => (
                         <div key={idx} className="text-[10px] md:text-xs font-mono text-gray-400 mb-2 pb-2 border-b border-gray-800 break-all last:border-0 last:mb-0 last:pb-0">
