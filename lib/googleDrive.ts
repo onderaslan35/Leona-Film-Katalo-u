@@ -1,9 +1,12 @@
 import { google } from 'googleapis';
-import path from 'path';
 
-// Doğrudan ana dizine koyduğumuz JSON dosyasını gösteriyoruz. Şifre temizleme derdi bitti!
+// Artık JSON dosyası aramak yok! Direkt Vercel'in kasasından şifreleri okuyoruz.
 const auth = new google.auth.GoogleAuth({
-  keyFile: path.join(process.cwd(), 'google-credentials.json'),
+  credentials: {
+    client_email: process.env.GOOGLE_CLIENT_EMAIL,
+    // Vercel'deki gizli \n tuzağını burada parçalayıp temizliyoruz
+    private_key: process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+  },
   scopes: ['https://www.googleapis.com/auth/drive.readonly'],
 });
 
