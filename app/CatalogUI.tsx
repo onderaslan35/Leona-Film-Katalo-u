@@ -1,7 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
 
-// İsimleri temizleyen ufak sihirbazımız
 const cleanTitle = (rawTitle: string) => {
   if (!rawTitle) return '';
   return rawTitle
@@ -10,23 +9,26 @@ const cleanTitle = (rawTitle: string) => {
     .trim();
 };
 
+// YENİ: Kendi Linkimizi Üreten Jeneratörümüz
+const getPlayLink = (file: any) => {
+  if (!file) return null;
+  if (file.webViewLink) return file.webViewLink; // Eğer link varsa direkt kullan
+  if (file.id) return `https://drive.google.com/file/d/${file.id}/view`; // Link düşmüş ama ID gelmişse, biz üretiriz!
+  return null; // İkisi de yoksa yolda tamamen kaybolmuş demektir
+};
+
 export default function CatalogUI({ items }: { items: any[] }) {
   const [activeTab, setActiveTab] = useState<'tv' | 'movie'>('tv');
   const [selectedItem, setSelectedItem] = useState<any | null>(null);
-  
-  // Afişi olmayanları gizleme butonu (Başlangıçta KAPALI gelsin ki ekran boş kalmasın)
   const [hideMissing, setHideMissing] = useState(false);
-  
   const [details, setDetails] = useState<any | null>(null);
   const [episodesData, setEpisodesData] = useState<any>({});
   const [selectedSeason, setSelectedSeason] = useState<number | null>(null);
   const [selectedEpisode, setSelectedEpisode] = useState<any | null>(null);
   const [showFiles, setShowFiles] = useState(false);
 
-  // GÜVENLİ FİLTRELEME: Sadece sekmeyi ayırır, butona basarsan afişsizleri gizler
   const filteredItems = items.filter((item) => {
     if (item.type !== activeTab) return false;
-    // Buton aktifse ve afiş yoksa gizle
     if (hideMissing && !item.poster_path) return false;
     return true;
   });
@@ -144,7 +146,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
           <h1 className="text-4xl font-bold text-red-600 tracking-wider">LEONA</h1>
           
           <div className="flex flex-col sm:flex-row gap-4 items-center">
-            {/* Buton: Kullanıcı kendi inisiyatifiyle açıp kapatsın */}
             <button 
               onClick={() => setHideMissing(!hideMissing)}
               className={`px-4 py-2 text-sm rounded-md font-medium border transition-all duration-300 flex items-center gap-2 ${
@@ -174,7 +175,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
           </div>
         </div>
         
-        {/* VİTRİN KISMI */}
         {filteredItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-64 text-gray-500 gap-4">
             <span className="text-5xl">🎬</span>
@@ -223,7 +223,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
         )}
       </div>
 
-      {/* AÇILIR PENCERE (Modal) */}
       {selectedItem && (
         <div className="fixed inset-0 bg-black/95 flex items-center justify-center z-50 p-0 md:p-8">
           <div className="bg-gray-900 md:rounded-2xl shadow-2xl w-full h-full md:max-w-[90rem] md:h-[95vh] flex flex-col relative border-0 md:border border-gray-700 overflow-hidden">
@@ -237,7 +236,6 @@ export default function CatalogUI({ items }: { items: any[] }) {
 
             <div className="flex flex-col md:flex-row h-full overflow-y-auto">
               
-              {/* SOL PANEL */}
               <div className="w-full md:w-1/3 lg:w-1/4 p-6 bg-gray-900/50 flex flex-col gap-6 border-r border-gray-800">
                 <div className="w-3/4 mx-auto md:w-full aspect-[2/3] rounded-xl overflow-hidden shadow-2xl border border-gray-700">
                   {selectedItem.poster_path ? (
@@ -274,13 +272,12 @@ export default function CatalogUI({ items }: { items: any[] }) {
                 </div>
               </div>
 
-              {/* SAĞ PANEL */}
               <div className="w-full md:w-2/3 lg:w-3/4 p-6 md:p-10 flex flex-col">
                 <h2 className="text-3xl md:text-5xl font-extrabold mb-4 text-white">
                   {selectedItem.poster_path ? selectedItem.title : cleanTitle(selectedItem.title)}
                 </h2>
                 
-                <div className="flex flex-wrap items-center gap-3 text-sm mb-8 font-medium">
+                <div className="flex flex-wrap items-center gap-3 text-sm mb-6 font-medium">
                   <span className="text-gray-300 bg-gray-800 px-3 py-1.5 rounded-md border border-gray-700">{selectedItem.year || 'Yıl Yok'}</span>
                   {selectedItem.vote_average > 0 && (
                     <span className="text-yellow-500 bg-yellow-500/10 px-3 py-1.5 rounded-md flex items-center gap-1 border border-yellow-500/20">
@@ -291,6 +288,23 @@ export default function CatalogUI({ items }: { items: any[] }) {
                     {selectedItem.type === 'tv' ? 'DİZİ' : 'FİLM'}
                   </span>
                 </div>
+
+                {/* YENİ FİLM İZLE BUTONU (Dedektif Modu Açık) */}
+                {selectedItem.type === 'movie' && selectedItem.files && selectedItem.files.length > 0 && (
+                  <button
+                    onClick={() => {
+                      const link = getPlayLink(selectedItem.files[0]);
+                      if (link) {
+                        window.open(link, '_blank');
+                      } else {
+                        alert("⚠️ HATA: Sistem klasörde dosya olduğunu görüyor ama 'page.tsx' dosyası bu dosyanın linkini ve ID'sini arayüze göndermiyor! Lütfen page.tsx'i kontrol et.");
+                      }
+                    }}
+                    className="inline-flex items-center justify-center gap-2 bg-red-600 hover:bg-red-500 text-white font-bold py-3 px-8 rounded-full transition-all duration-300 transform hover:scale-105 shadow-[0_0_20px_rgba(220,38,38,0.4)] mb-8 w-fit"
+                  >
+                    <span className="text-xl">▶</span> HEMEN İZLE
+                  </button>
+                )}
 
                 <p className="text-gray-300 mb-10 text-base md:text-lg leading-relaxed max-w-4xl font-light">
                   {details?.overview || selectedItem.overview || 'Bu içerik için özet bilgisi bulunmuyor.'}
@@ -367,6 +381,21 @@ export default function CatalogUI({ items }: { items: any[] }) {
                                 <div className="flex flex-col items-center justify-center h-64 text-center">
                                   <h4 className="text-3xl font-bold text-white mb-3">{selectedEpisode.episode_number}. Bölüm</h4>
                                   <p className="text-gray-400 mb-6">Detaylı bölüm bilgisi bulunamadı.</p>
+                                  
+                                  {/* YENİ DİZİ İZLE BUTONU (Fallback Modu) */}
+                                  {selectedEpisode.file && (
+                                    <button
+                                      onClick={() => {
+                                        const link = getPlayLink(selectedEpisode.file);
+                                        if (link) window.open(link, '_blank');
+                                        else alert("⚠️ HATA: 'page.tsx' dosyası bu dosyanın linkini ve ID'sini arayüze göndermiyor!");
+                                      }}
+                                      className="inline-flex items-center justify-center gap-2 bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 px-8 rounded-full transition-all duration-300 transform hover:scale-105 shadow-[0_0_15px_rgba(220,38,38,0.4)] mb-6"
+                                    >
+                                      <span className="text-lg">▶</span> BÖLÜMÜ İZLE
+                                    </button>
+                                  )}
+
                                   <div className="text-xs font-mono text-gray-500 bg-gray-800 p-3 rounded-lg max-w-full break-all border border-gray-700">
                                     {selectedEpisode.file?.name}
                                   </div>
@@ -394,11 +423,25 @@ export default function CatalogUI({ items }: { items: any[] }) {
                                     <span>Süre: {selectedEpisode.runtime ? `${selectedEpisode.runtime} Dk.` : '-'}</span>
                                   </div>
                                   
-                                  <p className="text-gray-300 leading-relaxed text-sm md:text-base mb-8">
+                                  <p className="text-gray-300 leading-relaxed text-sm md:text-base mb-6">
                                     {selectedEpisode.overview || 'Bu bölüm için özet bulunmamaktadır.'}
                                   </p>
+
+                                  {/* YENİ DİZİ İZLE BUTONU (Normal Mod) */}
+                                  {selectedEpisode.file && (
+                                    <button
+                                      onClick={() => {
+                                        const link = getPlayLink(selectedEpisode.file);
+                                        if (link) window.open(link, '_blank');
+                                        else alert("⚠️ HATA: 'page.tsx' dosyası bu dosyanın linkini ve ID'sini arayüze göndermiyor!");
+                                      }}
+                                      className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 px-6 rounded-full transition-all duration-300 transform hover:scale-105 shadow-[0_0_15px_rgba(220,38,38,0.4)] mb-6 w-fit"
+                                    >
+                                      <span className="text-lg">▶</span> BÖLÜMÜ İZLE
+                                    </button>
+                                  )}
                                   
-                                  <div className="mt-8 border-t border-gray-800 pt-6">
+                                  <div className="mt-4 border-t border-gray-800 pt-6">
                                     <h5 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-4">Bu Bölümdeki Konuklar</h5>
                                     {selectedEpisode.guest_stars && selectedEpisode.guest_stars.length > 0 ? (
                                       <div className="flex space-x-4 overflow-x-auto pb-2 scrollbar-thin">
